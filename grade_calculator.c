@@ -1,9 +1,19 @@
 /*
  * Grade Calculator — GPA calculator in C
  *
- * Calculates a semester GPA from courses (credit hours + grade points
- * on a 0.0-4.0 scale), and optionally combines it with a previous
+ * Calculates a semester GPA from courses (credit hours + marks out of
+ * 100, pass mark 50), and optionally combines it with a previous
  * cumulative GPA to show the new cumulative GPA.
+ *
+ * Marks-to-points conversion: the common Egyptian credit-hour scale
+ * used by several Faculties of Computers and Information bylaws
+ * (e.g. Suez University FCI 2019, Kafrelsheikh University FCI):
+ *   90-100  A+  4.0      70-<75  C+  2.7
+ *   85-<90  A   3.7      65-<70  C   2.4
+ *   80-<85  B+  3.3      60-<65  D+  2.0
+ *   75-<80  B   3.0      50-<60  D   1.7
+ *   below 50     F   0.0
+ * GPA = sum(grade points x credit hours) / sum(credit hours).
  *
  * Build:  gcc -std=c11 -Wall -Wextra -o grade_calculator grade_calculator.c
  * Run:    ./grade_calculator
@@ -19,7 +29,8 @@
 typedef struct {
     char name[NAME_LEN];
     double credits;
-    double points; /* grade points, 0.0 to 4.0 */
+    double marks;  /* course mark, 0 to 100 */
+    double points; /* grade points converted from marks, 0.0 to 4.0 */
 } Course;
 
 /* Read a whole line and parse a double from it. Returns 1 on success. */
@@ -39,21 +50,49 @@ static int read_double(const char *prompt, double min, double max, double *out)
     }
 }
 
+/* Convert a mark out of 100 to grade points (see scale at the top). */
+static double points_for(double marks)
+{
+    if (marks >= 90) return 4.0;
+    if (marks >= 85) return 3.7;
+    if (marks >= 80) return 3.3;
+    if (marks >= 75) return 3.0;
+    if (marks >= 70) return 2.7;
+    if (marks >= 65) return 2.4;
+    if (marks >= 60) return 2.0;
+    if (marks >= 50) return 1.7;
+    return 0.0;
+}
+
+static const char *letter_for_marks(double marks)
+{
+    if (marks >= 90) return "A+";
+    if (marks >= 85) return "A";
+    if (marks >= 80) return "B+";
+    if (marks >= 75) return "B";
+    if (marks >= 70) return "C+";
+    if (marks >= 65) return "C";
+    if (marks >= 60) return "D+";
+    if (marks >= 50) return "D";
+    return "F";
+}
+
 static const char *letter_for(double gpa)
 {
     if (gpa >= 3.7) return "A";
     if (gpa >= 3.3) return "B+";
     if (gpa >= 3.0) return "B";
     if (gpa >= 2.7) return "C+";
-    if (gpa >= 2.3) return "C";
-    if (gpa >= 2.0) return "D";
+    if (gpa >= 2.4) return "C";
+    if (gpa >= 2.0) return "D+";
+    if (gpa >= 1.7) return "D";
     return "F";
 }
 
 int main(void)
 {
     printf("=== Grade Calculator ===\n");
-    printf("Enter each course with its credit hours and grade points (0.0-4.0).\n\n");
+    printf("Enter each course with its credit hours and mark out of 100 (pass mark 50).\n\n");
 
     double count_value;
     if (!read_double("How many courses? ", 1, MAX_COURSES, &count_value))
@@ -73,9 +112,10 @@ int main(void)
 
         if (!read_double("  Credit hours: ", 0.5, 12, &courses[i].credits))
             return 1;
-        if (!read_double("  Grade points (0.0-4.0): ", 0.0, 4.0,
-                         &courses[i].points))
+        if (!read_double("  Mark (0-100): ", 0.0, 100.0,
+                         &courses[i].marks))
             return 1;
+        courses[i].points = points_for(courses[i].marks);
 
         total_credits += courses[i].credits;
         weighted_points += courses[i].credits * courses[i].points;
@@ -83,12 +123,14 @@ int main(void)
 
     double semester_gpa = weighted_points / total_credits;
 
-    printf("\n%-24s %8s %8s\n", "Course", "Credits", "Points");
-    printf("------------------------------------------\n");
+    printf("\n%-24s %8s %8s %6s %8s\n", "Course", "Credits", "Mark",
+           "Grade", "Points");
+    printf("----------------------------------------------------------\n");
     for (int i = 0; i < count; i++)
-        printf("%-24s %8.1f %8.2f\n", courses[i].name, courses[i].credits,
-               courses[i].points);
-    printf("------------------------------------------\n");
+        printf("%-24s %8.1f %8.1f %6s %8.2f\n", courses[i].name,
+               courses[i].credits, courses[i].marks,
+               letter_for_marks(courses[i].marks), courses[i].points);
+    printf("----------------------------------------------------------\n");
     printf("Total credit hours: %.1f\n", total_credits);
     printf("Semester GPA: %.2f (%s)\n", semester_gpa,
            letter_for(semester_gpa));
