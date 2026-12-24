@@ -33,20 +33,53 @@ typedef struct {
     double points; /* grade points converted from marks, 0.0 to 4.0 */
 } Course;
 
-/* Read a whole line and parse a double from it. Returns 1 on success. */
+/* Consume the rest of the current input line (after a too-long fgets). */
+static void discard_rest_of_line(void)
+{
+    int ch;
+    while ((ch = getchar()) != '\n' && ch != EOF) {
+    }
+}
+
+/* Read a whole line and parse a double from it. Returns 1 on success.
+   Trailing junk ("3abc") is rejected, not silently ignored. */
 static int read_double(const char *prompt, double min, double max, double *out)
 {
     char buf[128];
     for (;;) {
         printf("%s", prompt);
         if (!fgets(buf, sizeof buf, stdin)) return 0;
+        if (!strchr(buf, '\n')) discard_rest_of_line();
         char *end;
         double value = strtod(buf, &end);
-        if (end != buf && value >= min && value <= max) {
+        while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
+            end++;
+        if (end != buf && *end == '\0' && value >= min && value <= max) {
             *out = value;
             return 1;
         }
         printf("  Please enter a number between %.1f and %.1f.\n", min, max);
+    }
+}
+
+/* Read a whole number in [min, max]. "3.9" is rejected with a message,
+   never silently truncated to 3. Returns 1 on success. */
+static int read_int(const char *prompt, int min, int max, int *out)
+{
+    char buf[128];
+    for (;;) {
+        printf("%s", prompt);
+        if (!fgets(buf, sizeof buf, stdin)) return 0;
+        if (!strchr(buf, '\n')) discard_rest_of_line();
+        char *end;
+        long value = strtol(buf, &end, 10);
+        while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
+            end++;
+        if (end != buf && *end == '\0' && value >= min && value <= max) {
+            *out = (int)value;
+            return 1;
+        }
+        printf("  Please enter a whole number between %d and %d.\n", min, max);
     }
 }
 
@@ -94,10 +127,9 @@ int main(void)
     printf("=== Grade Calculator ===\n");
     printf("Enter each course with its credit hours and mark out of 100 (pass mark 50).\n\n");
 
-    double count_value;
-    if (!read_double("How many courses? ", 1, MAX_COURSES, &count_value))
+    int count;
+    if (!read_int("How many courses? ", 1, MAX_COURSES, &count))
         return 1;
-    int count = (int)count_value;
 
     Course courses[MAX_COURSES];
     double total_credits = 0.0;
@@ -106,6 +138,9 @@ int main(void)
     for (int i = 0; i < count; i++) {
         printf("\nCourse %d name: ", i + 1);
         if (!fgets(courses[i].name, NAME_LEN, stdin)) return 1;
+        /* A name longer than the buffer leaves its tail in stdin; throw
+           the tail away so it is not read as the credit-hours answer. */
+        if (!strchr(courses[i].name, '\n')) discard_rest_of_line();
         courses[i].name[strcspn(courses[i].name, "\n")] = '\0';
         if (courses[i].name[0] == '\0')
             snprintf(courses[i].name, NAME_LEN, "Course %d", i + 1);
